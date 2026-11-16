@@ -249,6 +249,12 @@
                                             </form>
                                         @elseif($status === 'Dikirim')
                                             <button type="button" class="btn btn-sm btn-secondary w-100 py-2" disabled>Sedang Diantar</button>
+                                        @elseif($status === 'Retur')
+                                            <form action="{{ route('admin.paket.destroy', $paket->id) }}" method="POST" onsubmit="return confirm('Yakin hapus permanen paket retur {{ $paket->nomor_resi }}?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-sm btn-danger w-100 py-2">Hapus Retur</button>
+                                            </form>
                                         @else
                                             <button type="button" class="btn btn-sm btn-outline-success w-100 py-2" disabled>Selesai</button>
                                         @endif
