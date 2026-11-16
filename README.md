@@ -1,58 +1,50 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# 📦 Priangan Kilat Express — Sistem Manajemen Ekspedisi & Aplikasi Kurir
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplikasi sistem informasi logistik dan ekspedisi paket berbasis web (**Laravel 11**) yang terintegrasi dengan aplikasi mobile companion untuk kurir (**Ionic / Capacitor Android APK**). Dibangun untuk memenuhi Uji Kompetensi Keahlian (UKK) RPL 2026 (Paket 2).
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## FITUR UTAMA
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+### 1. Portal Publik & Pelanggan
+- **Cek Ongkir Otomatis:** Kalkulasi tarif pengiriman berdasarkan zona tujuan, berat aktual vs. berat volumetrik (`(P × L × T) / 6000` pembulatan ke atas), jenis layanan (**Reguler / Express**), biaya COD, dan asuransi barang.
+- **Lacak Resi Real-Time:** Pelacakan status pengiriman paket secara kronologis berdasarkan nomor resi (`PKE-YYYYMMDD-XXXX`).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### 2. Dashboard Admin Operasional
+- **Input & Manajemen Paket:** Pembuatan resi otomatis, penentuan zona manual/otomatis, dan verifikasi paket.
+- **Penugasan Kurir:** Alokasi paket berstatus *Siap Dikirim* kepada kurir aktif (`KUR-XX`).
+- **Rekonsiliasi & Setoran COD:** Pencatatan dan validasi setoran uang tunai COD dari kurir ke kasir/admin.
 
-## Learning Laravel
+### 3. Dashboard Manajer
+- **Ringkasan Eksekutif & Laporan:** Monitoring performa pengiriman, tingkat keberhasilan (*delivery rate*), total pendapatan ongkir, dan rekapitulasi dana COD.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+### 4. Aplikasi Mobile Kurir (Android APK)
+- **Daftar Tugas Harian:** Menampilkan paket berstatus *Dikirim* yang ditugaskan khusus kepada kurir yang login.
+- **Update Status Pengiriman:** Pembaruan status langsung dari lapangan (**Terkirim** atau **Gagal Kirim** beserta catatan kendala) yang tersinkronisasi ke server Laravel melalui REST API.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+---
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## 🛠️ Tech Stack & Arsitektur
 
-## Agentic Development
+- **Backend & Web:** PHP 8.3, Laravel 13, Bootstrap 5
+- **Database:** MySQL / MariaDB
+- **Mobile App:** HTML5, CSS3, JavaScript, Ionic / Capacitor (Android Gradle Build)
+- **Dokumentasi & Desain:** ERD, UML (Use Case, Class, Activity/State Diagram)
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+---
 
-```bash
-composer require laravel/boost --dev
+## 📂 Struktur Repositori
 
-php artisan boost:install
-```
-
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```text
+priangan-kilat/
+├── apk/                    # File installer Android (.apk) untuk kurir
+├── app/
+│   ├── Console/Commands/   # Artisan command impor data awal CSV (ImporDataAwal.php)
+│   └── Http/Controllers/   # Logic transaksi, tarif, API kurir, & laporan
+├── database/
+│   ├── migrations/         # Skema tabel users, pelanggans, tarif_zonas, pakets, riwayat_statuses
+│   └── seeders/            # Seeder akun default, zona tarif, & DemoSeeder (20 paket kurir)
+├── docs/
+│   ├── erd/                # Entity Relationship Diagram
+│   └── uml/                # Use Case, Class, dan Activity/State Diagram
+└── storage/app/csv/        # Direktori file CSV data awal (pelanggan, kurir, paket historis)
