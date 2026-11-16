@@ -1,202 +1,270 @@
-@extends('layouts.app')
-@section('content')
-<div class="sidebar">
-    <div class="mb-4">
-        <span class="badge bg-gold me-1">&nbsp;&nbsp;</span>
-        <span class="fw-bold text-white">PRIANGAN KILAT</span>
-        <div class="small text-white-50 mt-1">Panel Admin</div>
-    </div>
-    <a href="{{ url('/admin/input') }}" class="nav-link">Input Paket Baru</a>
-    <a href="{{ url('/admin/paket') }}" class="nav-link active">Daftar Paket & Status</a>
-    <a href="{{ url('/admin/cod-kurir') }}" class="nav-link">Setoran COD & Kurir</a>
-    <div class="mt-auto">
-        <a href="{{ url('/ganti-password') }}" class="btn btn-sm w-100 mb-2 text-white" style="background:#244B38;">Ubah Password</a>
-        <a href="{{ url('/logout') }}" class="btn btn-sm btn-danger w-100 fw-bold">Keluar</a>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daftar Paket & Status - Priangan Kilat Express</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f6f4; font-family: system-ui, -apple-system, sans-serif; }
+        .sidebar { background-color: #143624; min-height: 100vh; color: #fff; }
+        .sidebar .nav-link { color: #d1e2d8; border-radius: 8px; margin-bottom: 6px; padding: 10px 14px; }
+        .sidebar .nav-link.active, .sidebar .nav-link:hover { background-color: #21593c; color: #fff; font-weight: 600; }
+        .btn-emerald { background-color: #1d6f42; color: #fff; border: none; font-weight: 600; }
+        .btn-emerald:hover { background-color: #155331; color: #fff; }
+        .btn-gold { background-color: #eab308; color: #111; border: none; font-weight: 600; }
+        .btn-gold:hover { background-color: #ca8a04; color: #111; }
+    </style>
+</head>
+<body>
+@php
+    use Illuminate\Support\Facades\DB;
+
+    $q = request('q');
+    $statusFilter = request('status');
+
+    $query = DB::table('pakets')
+        ->leftJoin('tarif_zonas', 'pakets.zona_id', '=', 'tarif_zonas.id')
+        ->leftJoin('users', 'pakets.kurir_id', '=', 'users.id')
+        ->select(
+            'pakets.*',
+            'tarif_zonas.nama_zona',
+            'tarif_zonas.zona as nomor_zona',
+            'users.kode_kurir',
+            'users.nama as nama_kurir'
+        )
+        ->orderByDesc('pakets.id');
+
+    if ($q) {
+        $query->where(function ($sub) use ($q) {
+            $sub->where('pakets.nomor_resi', 'like', "%{$q}%")
+                ->orWhere('pakets.nama_penerima', 'like', "%{$q}%");
+        });
+    }
+    if ($statusFilter && $statusFilter !== 'Semua Status') {
+        $query->where('pakets.status_saat_ini', $statusFilter);
+    }
+
+    $daftarPaket = $query->get();
+
+    $kurirs = DB::table('users')
+        ->where('role', 'kurir')
+        ->where('status_aktif', true)
+        ->get()
+        ->map(function ($k) {
+            $k->muatan_aktif = DB::table('pakets')
+                ->where('kurir_id', $k->id)
+                ->where('status_saat_ini', 'Dikirim')
+                ->count();
+            return $k;
+        });
+
+    $tertahanTransit = DB::table('pakets')
+        ->where('status_saat_ini', 'Transit')
+        ->where('tanggal_masuk', '<', now()->subDays(3))
+        ->count();
+    $sedangDikirim = DB::table('pakets')->where('status_saat_ini', 'Dikirim')->count();
+    $perluVerifikasi = DB::table('pakets')->where('perlu_verifikasi', true)->count();
+@endphp
+
+<div class="container-fluid">
+    <div class="row">
+        <!-- Sidebar -->
+        <div class="col-md-2 sidebar p-3 d-flex flex-column justify-content-between">
+            <div>
+                <div class="d-flex align-items-center gap-2 mb-4 px-2">
+                    <span class="badge bg-warning text-dark">PKE</span>
+                    <div>
+                        <div class="fw-bold lh-1">PRIANGAN KILAT</div>
+                        <small class="text-white-50">Panel Admin</small>
+                    </div>
+                </div>
+                <nav class="nav flex-column">
+                    <a class="nav-link" href="{{ url('/admin/input') }}">Input Paket Baru</a>
+                    <a class="nav-link active" href="{{ url('/admin/paket') }}">Daftar Paket & Status</a>
+                    <a class="nav-link" href="{{ url('/admin/cod-kurir') }}">Setoran COD & Kurir</a>
+                </nav>
+            </div>
+            <div>
+                <a href="{{ url('/ubah-password') }}" class="btn btn-outline-light btn-sm w-100 mb-2">Ubah Password</a>
+                <form action="{{ url('/logout') }}" method="POST">
+                    @csrf
+                    <button type="submit" class="btn btn-danger btn-sm w-100">Keluar</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="col-md-10 p-4">
+            <!-- Ringkasan Atas -->
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-danger border-4">
+                        <div class="card-body">
+                            <small class="text-muted fw-bold">TERTAHAN &gt; 3 HARI DI TRANSIT</small>
+                            <h3 class="text-danger fw-bold mb-0">{{ $tertahanTransit }} Paket</h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-success border-4">
+                        <div class="card-body">
+                            <small class="text-muted fw-bold">PAKET SEDANG DIKIRIM KURIR</small>
+                            <h3 class="text-success fw-bold mb-0">{{ $sedangDikirim }} Paket Aktif</h3>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm border-start border-warning border-4">
+                        <div class="card-body">
+                            <small class="text-muted fw-bold">DATA BERAT BELUM LENGKAP</small>
+                            <h3 class="text-warning fw-bold mb-0">{{ $perluVerifikasi }} Perlu Verifikasi</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filter Bar -->
+            <div class="card border-0 shadow-sm p-3 mb-3">
+                <form method="GET" action="{{ url('/admin/paket') }}" class="row g-2">
+                    <div class="col-md-5">
+                        <input type="text" name="q" value="{{ $q }}" class="form-control" placeholder="Cari Nomor Resi / Nama Penerima...">
+                    </div>
+                    <div class="col-md-4">
+                        <select name="status" class="form-select">
+                            <option value="Semua Status">Semua Status</option>
+                            @foreach(['Diterima', 'Transit', 'Dikirim', 'Terkirim', 'Gagal Kirim', 'Retur'] as $st)
+                                <option value="{{ $st }}" {{ $statusFilter === $st ? 'selected' : '' }}>{{ $st }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-emerald w-100">Filter Data</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Alert Notifikasi -->
+            @if(session('success'))
+                <div class="alert alert-success py-2">{{ session('success') }}</div>
+            @endif
+            @if(session('error'))
+                <div class="alert alert-danger py-2">{{ session('error') }}</div>
+            @endif
+
+            <!-- Tabel Daftar Paket -->
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-success">
+                            <tr>
+                                <th>NO. RESI & TANGGAL</th>
+                                <th>PENERIMA & TUJUAN</th>
+                                <th>KURIR PENGANTAR</th>
+                                <th>STATUS PAKET</th>
+                                <th style="width: 210px;">TINDAKAN</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($daftarPaket as $paket)
+                                @php
+                                    $status = $paket->status_saat_ini;
+                                    $formId = 'form-paket-' . $paket->id;
+                                @endphp
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold">{{ $paket->nomor_resi }}</div>
+                                        <div class="small text-muted">
+                                            {{ \Carbon\Carbon::parse($paket->tanggal_masuk)->format('d M Y') }} &bull; {{ $paket->berat_bulat_kg }} kg
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">{{ $paket->nama_penerima }}</div>
+                                        <div class="small text-muted">{{ $paket->kota_tujuan }} (Zona {{ $paket->nomor_zona ?? $paket->zona_id }})</div>
+                                    </td>
+                                    <td>
+                                        @if(in_array($status, ['Transit', 'Gagal Kirim']) && ($paket->gagal_kirim_count ?? 0) < 2)
+                                            <select name="kurir_id" form="{{ $formId }}" class="form-select form-select-sm border-success fw-semibold" required>
+                                                <option value="">-- Pilih Kurir --</option>
+                                                @foreach($kurirs as $k)
+                                                    @php $penuh = $k->muatan_aktif >= 20; @endphp
+                                                    <option value="{{ $k->id }}" {{ $penuh ? 'disabled' : '' }} {{ $paket->kurir_id == $k->id ? 'selected' : '' }}>
+                                                        {{ $k->kode_kurir }} ({{ $k->muatan_aktif }}/20{{ $penuh ? ' Penuh' : '' }})
+                                                    </option>
+                                                @endforeach
+                                            </select>
+                                        @elseif($paket->kode_kurir)
+                                            <span class="fw-bold small">{{ $paket->kode_kurir }} ({{ $paket->nama_kurir }})</span>
+                                        @else
+                                            <span class="text-muted small">Belum ditugaskan</span>
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @php
+                                            $badge = match($status) {
+                                                'Diterima'    => 'bg-info-subtle text-info-emphasis',
+                                                'Transit'     => 'bg-warning-subtle text-warning-emphasis',
+                                                'Dikirim'     => 'bg-primary-subtle text-primary-emphasis',
+                                                'Terkirim'    => 'bg-success-subtle text-success-emphasis',
+                                                'Gagal Kirim' => 'bg-danger-subtle text-danger-emphasis',
+                                                'Retur'       => 'bg-secondary-subtle text-secondary-emphasis',
+                                                default       => 'bg-light text-dark',
+                                            };
+                                        @endphp
+                                        <span class="badge {{ $badge }} px-3 py-2 text-uppercase">
+                                            {{ $status }}
+                                            @if($status === 'Gagal Kirim')
+                                                ({{ $paket->gagal_kirim_count ?? 1 }}x)
+                                            @endif
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if($status === 'Diterima')
+                                            <form id="{{ $formId }}" action="{{ url('/admin/paket/status') }}" method="POST">
+                                                @csrf
+                                                <input type="hidden" name="paket_id" value="{{ $paket->id }}">
+                                                <input type="hidden" name="aksi" value="ke_transit">
+                                                <button type="submit" class="btn btn-sm btn-gold w-100 py-2">Pindahkan ke Transit</button>
+                                            </form>
+                                        @elseif($status === 'Transit')
+                                            <form id="{{ $formId }}" action="{{ url('/admin/paket/status') }}" method="POST">
+                                                @csrf
+                                                <input type="hidden" name="paket_id" value="{{ $paket->id }}">
+                                                <input type="hidden" name="aksi" value="tugaskan_kurir">
+                                                <button type="submit" class="btn btn-sm btn-emerald w-100 py-2">Tugaskan Kurir</button>
+                                            </form>
+                                        @elseif($status === 'Gagal Kirim' && ($paket->gagal_kirim_count ?? 0) < 2)
+                                            <form id="{{ $formId }}" action="{{ url('/admin/paket/status') }}" method="POST">
+                                                @csrf
+                                                <input type="hidden" name="paket_id" value="{{ $paket->id }}">
+                                                <input type="hidden" name="aksi" value="kirim_ulang">
+                                                <button type="submit" class="btn btn-sm btn-emerald w-100 py-2">Kirim Ulang</button>
+                                            </form>
+                                        @elseif($status === 'Gagal Kirim' && ($paket->gagal_kirim_count ?? 0) >= 2)
+                                            <form id="{{ $formId }}" action="{{ url('/admin/paket/status') }}" method="POST">
+                                                @csrf
+                                                <input type="hidden" name="paket_id" value="{{ $paket->id }}">
+                                                <input type="hidden" name="aksi" value="retur">
+                                                <button type="submit" class="btn btn-sm btn-danger w-100 py-2">Proses Retur</button>
+                                            </form>
+                                        @elseif($status === 'Dikirim')
+                                            <button type="button" class="btn btn-sm btn-secondary w-100 py-2" disabled>Sedang Diantar</button>
+                                        @else
+                                            <button type="button" class="btn btn-sm btn-outline-success w-100 py-2" disabled>Selesai</button>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted">Belum ada data paket.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
-
-<div class="main-content">
-    <!-- 3 Kartu Ringkasan Atas -->
-    <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="card p-3 border-start border-danger border-4">
-                <div class="small text-muted fw-semibold">TERTAHAN > 3 HARI DI TRANSIT</div>
-                <h4 class="fw-bold text-danger mb-0 mt-1">{{ $jml_tertahan ?? 2 }} Paket</h4>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card p-3 border-start border-success border-4">
-                <div class="small text-muted fw-semibold">PAKET SEDANG DIKIRIM KURIR</div>
-                <h4 class="fw-bold text-success mb-0 mt-1">{{ $jml_dikirim ?? 34 }} Paket Aktif</h4>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card p-3 border-start border-warning border-4">
-                <div class="small text-muted fw-semibold">DATA BERAT BELUM LENGKAP</div>
-                <h4 class="fw-bold text-warning-emphasis mb-0 mt-1">{{ $jml_verifikasi ?? 3 }} Perlu Verifikasi</h4>
-            </div>
-        </div>
-    </div>
-
-    <!-- Tabel Daftar Paket -->
-    <div class="card p-4">
-        <form action="{{ url('/admin/paket') }}" method="GET" class="row g-2 mb-3">
-            <div class="col-md-5">
-                <input type="text" name="cari" class="form-control" placeholder="Cari Nomor Resi / Nama Penerima..." value="{{ request('cari') }}">
-            </div>
-            <div class="col-md-3">
-                <select name="status" class="form-select">
-                    <option value="">Semua Status</option>
-                    <option value="Diterima">Diterima</option>
-                    <option value="Transit">Transit</option>
-                    <option value="Dikirim">Dikirim</option>
-                    <option value="Terkirim">Terkirim</option>
-                    <option value="Gagal Kirim">Gagal Kirim</option>
-                    <option value="Retur">Retur</option>
-                </select>
-            </div>
-            <div class="col-md-2 ms-auto">
-                <button type="submit" class="btn btn-emerald w-100">Filter Data</button>
-            </div>
-        </form>
-
-        @if(session('pesan'))
-            <div class="alert alert-success py-2 small">{{ session('pesan') }}</div>
-        @endif
-        @if(session('error'))
-            <div class="alert alert-danger py-2 small">{{ session('error') }}</div>
-        @endif
-
-        <table class="table align-middle">
-            <thead>
-                <tr>
-                    <th>NO. RESI & TANGGAL</th>
-                    <th>PENERIMA & TUJUAN</th>
-                    <th>KURIR PENGANTAR</th>
-                    <th>STATUS PAKET</th>
-                    <th>TINDAKAN</th>
-                </tr>
-            </thead>
-            <tbody>
-                <!-- Baris 1: Status Diterima -> Pindahkan ke Transit -->
-                <tr>
-                    <td>
-                        <div class="fw-bold">PKE-261110-0005</div>
-                        <div class="small text-muted">10 Nov 2026 • 4 kg</div>
-                    </td>
-                    <td>
-                        <div>Siti Aminah</div>
-                        <div class="small text-muted">Tasikmalaya (Zona 2)</div>
-                    </td>
-                    <td class="text-muted small">Belum ditugaskan</td>
-                    <td><span class="badge bg-info-subtle text-info-emphasis px-3 py-2">DITERIMA</span></td>
-                    <td>
-                        <form action="{{ url('/admin/paket/status') }}" method="POST">
-                            @csrf
-                            <input type="hidden" name="paket_id" value="1">
-                            <input type="hidden" name="aksi" value="ke_transit">
-                            <button type="submit" class="btn btn-sm btn-gold w-100 py-2">Pindahkan ke Transit</button>
-                        </form>
-                    </td>
-                </tr>
-
-                <!-- Baris 2: Status Transit -> Tugaskan Kurir -->
-                <tr>
-                    <td>
-                        <div class="fw-bold">PKE-261105-0012</div>
-                        <div class="small fw-bold text-danger">Tertahan 5 Hari</div>
-                    </td>
-                    <td>
-                        <div>Rahmat Hidayat</div>
-                        <div class="small text-muted">Bandung (Zona 1)</div>
-                    </td>
-                    <td>
-                        <select class="form-select form-select-sm border-success fw-semibold">
-                            <option value="2">KUR-02 (14/20)</option>
-                            <option value="3">KUR-03 (0/20)</option>
-                            <option value="1" disabled>KUR-01 (20/20 Penuh)</option>
-                        </select>
-                    </td>
-                    <td><span class="badge bg-warning-subtle text-warning-emphasis px-3 py-2">TRANSIT</span></td>
-                    <td>
-                        <button type="button" class="btn btn-sm btn-emerald w-100 py-2">Tugaskan Kurir</button>
-                    </td>
-                </tr>
-
-                <!-- Baris 3: Sedang Dikirim -->
-                <tr>
-                    <td>
-                        <div class="fw-bold">PKE-261110-0001</div>
-                        <div class="small text-muted">10 Nov 2026 • 2 kg</div>
-                    </td>
-                    <td>
-                        <div>Budi Santoso</div>
-                        <div class="small text-muted">Garut (Zona 2)</div>
-                    </td>
-                    <td class="fw-bold small">KUR-01 (20/20 Penuh)</td>
-                    <td><span class="badge bg-info-subtle text-info-emphasis px-3 py-2">DIKIRIM</span></td>
-                    <td>
-                        <button type="button" class="btn btn-sm btn-secondary w-100 py-2" disabled>Sedang Diantar</button>
-                    </td>
-                </tr>
-
-                <!-- Baris 4: Gagal 1x -> Kirim Ulang -->
-                <tr>
-                    <td>
-                        <div class="fw-bold">PKE-261109-0008</div>
-                        <div class="small text-muted">09 Nov 2026 • 1 kg</div>
-                    </td>
-                    <td>
-                        <div>Deni Kusuma</div>
-                        <div class="small text-muted">Cimahi (Zona 1)</div>
-                    </td>
-                    <td>
-                        <select class="form-select form-select-sm border-success fw-semibold">
-                            <option value="3">KUR-03 (5/20)</option>
-                            <option value="2">KUR-02 (14/20)</option>
-                        </select>
-                    </td>
-                    <td><span class="badge bg-warning-subtle text-warning-emphasis px-3 py-2">GAGAL (1x)</span></td>
-                    <td>
-                        <button type="button" class="btn btn-sm btn-emerald w-100 py-2">Kirim Ulang</button>
-                    </td>
-                </tr>
-
-                <!-- Baris 5: Gagal 2x -> Hanya Boleh Retur -->
-                <tr>
-                    <td>
-                        <div class="fw-bold">PKE-261108-0003</div>
-                        <div class="small fw-bold text-danger">Gagal Antar 2x</div>
-                    </td>
-                    <td>
-                        <div>Wulan Sari</div>
-                        <div class="small text-muted">Jakarta (Zona 3)</div>
-                    </td>
-                    <td class="small">KUR-01 (Budi)</td>
-                    <td><span class="badge bg-danger-subtle text-danger px-3 py-2">GAGAL (2x)</span></td>
-                    <td>
-                        <button type="button" class="btn btn-sm btn-danger w-100 py-2 fw-bold">Proses Retur</button>
-                    </td>
-                </tr>
-
-                <!-- Baris 6: CSV Berat Kosong -> Lengkapi Berat -->
-                <tr>
-                    <td>
-                        <div class="fw-bold">PKE-261015-0044</div>
-                        <div class="small text-muted">15 Okt 2026 • Berat Kosong</div>
-                    </td>
-                    <td>
-                        <div>Hendra Wijaya</div>
-                        <div class="small text-muted">Bogor (Zona 2)</div>
-                    </td>
-                    <td class="text-muted">-</td>
-                    <td><span class="badge bg-danger-subtle text-danger px-3 py-2">PERLU VERIFIKASI</span></td>
-                    <td>
-                        <button type="button" class="btn btn-sm bg-forest w-100 py-2 fw-bold">Lengkapi Berat</button>
-                    </td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-</div>
-@endsection
+</body>
+</html>

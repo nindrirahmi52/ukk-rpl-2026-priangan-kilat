@@ -146,6 +146,43 @@
 
 <script>
 function rp(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
+
+function cekZonaApi() {
+    const kota = document.getElementById('kota_tujuan').value.trim().toLowerCase();
+    const selZona = document.getElementById('zona_id');
+    const isManual = document.getElementById('is_zona_manual');
+    const box = selZona.closest('.rounded');
+    const lbl = box.querySelector('.fw-bold.small');
+
+    if (!kota) return alert('Isi kota tujuan dulu!');
+
+    const z1 = ['bandung', 'cimahi', 'sumedang'];
+    const z2 = ['tasikmalaya', 'garut', 'bogor', 'depok', 'bekasi', 'sukabumi', 'cianjur', 'cirebon', 'subang', 'karawang', 'ciamis', 'banjar', 'pangandaran'];
+    const z3 = ['jakarta', 'tangerang', 'serang', 'semarang', 'yogyakarta', 'surabaya', 'malang', 'denpasar', 'medan', 'makassar'];
+
+    let ketemu = '';
+    if (z1.some(k => kota.includes(k))) ketemu = '1';
+    else if (z2.some(k => kota.includes(k))) ketemu = '2';
+    else if (z3.some(k => kota.includes(k))) ketemu = '3';
+
+    if (ketemu !== '') {
+        selZona.value = ketemu;
+        isManual.value = '0';
+        box.className = 'p-3 rounded border border-success';
+        box.style.background = '#E8F5E9';
+        lbl.className = 'fw-bold small text-success';
+        lbl.innerText = 'Zona Otomatis Ditemukan:';
+    } else {
+        isManual.value = '1';
+        box.className = 'p-3 rounded border border-warning';
+        box.style.background = '#FFF3CD';
+        lbl.className = 'fw-bold small text-warning-emphasis';
+        lbl.innerText = 'Penentuan Zona Manual (Layanan Wilayah Tidak Tersedia):';
+    }
+
+    hitungStruk();
+}
+
 function hitungStruk() {
     const selZona = document.getElementById('zona_id');
     const tarif = parseFloat(selZona.options[selZona.selectedIndex].getAttribute('data-tarif')) || 8000;
@@ -178,5 +215,7 @@ function hitungStruk() {
     document.getElementById('s_total').innerText = rp(ongkir + biayaCod + biayaAsuransi);
     document.getElementById('s_tagihan_cod').innerText = rp(nilaiCod);
 }
+
+hitungStruk();
 </script>
 @endsection
