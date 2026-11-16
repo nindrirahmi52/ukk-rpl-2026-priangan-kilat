@@ -709,4 +709,13 @@ class EkspedisiController extends Controller
             'daftar_paket_cod'  => $daftarCod->values()
         ]);
     }
+
+    public function destroyPaket($id) {
+        $p = \App\Models\Paket::findOrFail($id);
+        if (!in_array($p->status, ["Diterima", "Retur"])) {
+            return back()->with("error", "Hanya paket Diterima atau Retur yang dapat dihapus!");
+        }
+        $p->delete();
+        return back()->with("success", "Data paket " . $p->nomor_resi . " berhasil dihapus!");
+    }
 }

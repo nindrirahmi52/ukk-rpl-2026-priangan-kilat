@@ -48,3 +48,26 @@ priangan-kilat/
 │   ├── erd/                # Entity Relationship Diagram
 │   └── uml/                # Use Case, Class, dan Activity/State Diagram
 └── storage/app/csv/        # Direktori file CSV data awal (pelanggan, kurir, paket historis)
+---
+
+## Akun Login Demo (Seeder)
+
+| Peran (Role) | Akses Platform | Username / Email / Kode | Password |
+| :--- | :--- | :--- | :--- |
+| **Admin Loket** | Web Portal (`/login`) | `admin@priangankilat.id` *(atau cek seeder)* | `password` / `admin12345` |
+| **Manajer** | Web Portal (`/login`) | `manajer@priangankilat.id` *(atau cek seeder)* | `password` / `manajer12345` |
+| **Kurir 1** | Aplikasi Android (APK) | `KUR-01` | `kurir12345` |
+| **Kurir 2** | Aplikasi Android (APK) | `KUR-02` | `kurir12345` |
+
+> **Catatan:** Jalankan `grep -rn "@" database/seeders/` jika ingin memastikan alamat email persis yang di-generate oleh seeder.
+
+---
+
+## Pemetaan Fitur CRUD (Standar UKK)
+
+| Operasi | Modul / Fitur | Lokasi Akses |
+| :--- | :--- | :--- |
+| **Create** | Input transaksi paket baru (auto-resi, berat volumetrik, lock ongkir), tambah akun kurir, tambah log tracking | Admin (`Input Pengiriman`), Manajer (`Kelola Kurir`) |
+| **Read** | Lacak resi publik (sensor nomor HP), daftar paket per status, rekap setoran COD, laporan pendapatan | Publik (`/`), Admin (`Manajemen Paket`), Manajer (`Laporan`) |
+| **Update** | Update status paket (`Diterima` → `Transit` → `Dikirim` → `Terkirim`/`Gagal Kirim`/`Retur`), konfirmasi setoran COD, ubah tarif zona | Admin (`Manajemen Paket`), Manajer (`Master Zona`), APK Kurir |
+| **Delete** | Hapus data paket yang berstatus `Diterima` (batal loket) atau `Retur` (retur selesai) | Admin (`Manajemen Paket` → tombol **Hapus**) |

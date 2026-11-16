@@ -34,3 +34,4 @@ Route::prefix('api/kurir')->group(function () {
     Route::post('/paket/update', [EkspedisiController::class, 'apiUpdateStatusPaket']);
     Route::get('/cod', [EkspedisiController::class, 'apiRekapCod']);
 });
+Route::delete("/admin/paket/{id}", [EkspedisiController::class, "destroyPaket"])->name("admin.paket.destroy");
