@@ -71,3 +71,21 @@ priangan-kilat/
 | **Read** | Lacak resi publik (sensor nomor HP), daftar paket per status, rekap setoran COD, laporan pendapatan | Publik (`/`), Admin (`Manajemen Paket`), Manajer (`Laporan`) |
 | **Update** | Update status paket (`Diterima` → `Transit` → `Dikirim` → `Terkirim`/`Gagal Kirim`/`Retur`), konfirmasi setoran COD, ubah tarif zona | Admin (`Manajemen Paket`), Manajer (`Master Zona`), APK Kurir |
 | **Delete** | Hapus data paket yang berstatus `Diterima` (batal loket) atau `Retur` (retur selesai) | Admin (`Manajemen Paket` → tombol **Hapus**) |
+
+---
+
+## Akun Login & Password Sementara (Sesuai Seeder CSV Panitia)
+
+| Peran (Role) | Platform | Username | Password | Keterangan |
+| :--- | :--- | :--- | :--- | :--- |
+| **Admin Loket** | Web (`/`) | `admin_loket1` | `admin12345` | Input paket, kelola status, setoran COD, hapus paket Retur |
+| **Manajer** | Web (`/`) | `pak_dedi` | `manajer12345` | Laporan pendapatan, ubah tarif zona, kelola kurir |
+| **Kurir 1** | APK Android | `kur-01` | `kurir12345` | Hendra Utami (`KUR-01`) |
+| **Kurir 2** | APK Android | `kur-02` | `kurir12345` | Mega Saputra (`KUR-02` — membawa tepat 20 paket `Dikirim`) |
+| **Kurir 3** | APK Android | `kur-03` | `kurir12345` | Mega Santoso (`KUR-03`) |
+
+## Ringkasan Fitur CRUD (Penilaian UKK)
+* **Create:** Input transaksi pengiriman paket baru (`/admin/input`), tambah pelanggan (`/admin/pelanggan/simpan`), tambah akun kurir (`/admin/kurir/simpan`).
+* **Read:** Lacak resi publik dengan masking nomor HP (`/`), daftar paket & filter status (`/admin/paket`), rekap setoran COD (`/admin/cod-kurir`), dashboard laporan Manajer (`/manajer`).
+* **Update:** Transisi status paket (`Diterima` → `Transit` → `Dikirim` → `Terkirim`/`Gagal Kirim`/`Retur`), konfirmasi setoran COD, ubah tarif zona (`/manajer/tarif`), reset sandi & status aktif kurir.
+* **Delete:** Hapus paket yang berstatus `Retur` atau `Diterima` (`/admin/paket/{id}` → tombol **Hapus Retur**).
