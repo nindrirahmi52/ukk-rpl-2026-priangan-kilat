@@ -154,7 +154,29 @@
 
             <!-- Tabel Daftar Paket -->
             <div class="card border-0 shadow-sm">
-                <div class="table-responsive">
+                
+    <div class="card border-0 shadow-sm mb-3">
+        <div class="card-body py-3">
+            <form action="{{ route('admin.import.csv') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-center">
+                @csrf
+                <div class="col-auto"><strong class="text-success">Impor Data Awal CSV:</strong></div>
+                <div class="col-md-5"><input type="file" name="file_csv" accept=".csv" class="form-control form-control-sm" required></div>
+                <div class="col-auto"><button type="submit" class="btn btn-sm btn-success">Unggah &amp; Impor CSV</button></div>
+                <div class="col-12"><small class="text-muted">Mendukung <code>kurir.csv</code>, <code>pelanggan.csv</code>, &amp; <code>paket_historis.csv</code> (otomatis melewati &amp; melaporkan baris duplikat/invalid).</small></div>
+            </form>
+            @if(session('csv_skipped') && count(session('csv_skipped')) > 0)
+                <div class="alert alert-warning mt-2 mb-0 py-2 small">
+                    <strong>Laporan Baris Dilewati ({{ count(session('csv_skipped')) }}):</strong>
+                    <ul class="mb-0 mt-1">
+                        @foreach(session('csv_skipped') as $err)
+                            <li>{{ $err }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+        </div>
+    </div>
+    <div class="table-responsive">
                     <table class="table align-middle mb-0">
                         <thead class="table-success">
                             <tr>

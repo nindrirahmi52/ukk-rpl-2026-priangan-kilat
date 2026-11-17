@@ -718,4 +718,51 @@ class EkspedisiController extends Controller
         $p->delete();
         return back()->with("success", "Data paket " . $p->nomor_resi . " berhasil dihapus!");
     }
+
+    public function importCsv(\Illuminate\Http\Request $req) {
+        $req->validate(["file_csv" => "required|file"]);
+        $rows = \Database\Seeders\PanitiaCsvSeeder::bacaCsv($req->file("file_csv")->getRealPath());
+        if (empty($rows)) return back()->with("error", "File CSV kosong atau format header tidak sesuai!");
+        $header = array_keys($rows[0]);
+        $masuk = 0; $lewati = [];
+        foreach ($rows as $idx => $r) {
+            $baris = $idx + 2;
+            if (in_array("kode", $header) && in_array("nama", $header)) {
+                $kode = strtoupper($r["kode"] ?? "");
+                if (empty($kode) || empty($r["nama"])) { $lewati[] = "Baris $baris: Data kurir tidak lengkap"; continue; }
+                if (DB::table("users")->where("kode_kurir", $kode)->exists()) { $lewati[] = "Baris $baris: Kode kurir $kode duplikat"; continue; }
+                DB::table("users")->insert(["kode_kurir" => $kode, "username" => strtolower($kode), "nama" => ucwords(strtolower($r["nama"])), "no_telepon" => \Database\Seeders\PanitiaCsvSeeder::normHp($r["telepon"] ?? ""), "password" => \Illuminate\Support\Facades\Hash::make("kurir12345"), "role" => "kurir", "status_aktif" => true, "created_at" => now(), "updated_at" => now()]);
+                $masuk++;
+            } elseif (in_array("alamat", $header) && in_array("kota", $header)) {
+                $hp = \Database\Seeders\PanitiaCsvSeeder::normHp($r["telepon"] ?? "");
+                if (empty($r["nama"]) || strlen($hp) < 9) { $lewati[] = "Baris $baris: Nama/telepon pelanggan tidak valid"; continue; }
+                if (DB::table("pelanggans")->where("no_telepon", $hp)->exists()) { $lewati[] = "Baris $baris: No HP pelanggan $hp sudah terdaftar (duplikat)"; continue; }
+                DB::table("pelanggans")->insert(["nama" => ucwords(strtolower($r["nama"])), "no_telepon" => $hp, "alamat" => trim(($r["alamat"] ?? "") . ", " . ($r["kota"] ?? ""), ", "), "created_at" => now(), "updated_at" => now()]);
+                $masuk++;
+            } elseif (in_array("no_resi", $header)) {
+                $resi = strtoupper($r["no_resi"] ?? "");
+                $berat = (float) ($r["berat_kg"] ?? 0);
+                $kodeK = strtoupper($r["kode_kurir"] ?? "");
+                if (empty($resi) || $berat <= 0) { $lewati[] = "Baris $baris: Resi kosong atau berat <= 0"; continue; }
+                if (DB::table("pakets")->where("nomor_resi", $resi)->exists()) { $lewati[] = "Baris $baris: Resi $resi duplikat"; continue; }
+                $kurirId = null;
+                if (!empty($kodeK)) {
+                    $kurirId = DB::table("users")->where("role", "kurir")->where("kode_kurir", $kodeK)->value("id");
+                    if (!$kurirId) { $lewati[] = "Baris $baris ($resi): Kurir $kodeK tidak terdaftar"; continue; }
+                }
+                $pelId = DB::table("pelanggans")->value("id") ?? 1;
+                $zonaId = \Database\Seeders\PanitiaCsvSeeder::deteksiZonaId($r["kota_tujuan"] ?? "Bandung");
+                $tarif = DB::table("tarif_zonas")->where("id", $zonaId)->value("tarif_per_kg") ?? 8000;
+                $bulat = max(1, (int) ceil($berat));
+                $layanan = ($r["layanan"] ?? "Reguler") === "Express" ? "Express" : "Reguler";
+                $nilaiCod = (float) ($r["nilai_cod"] ?? 0);
+                DB::table("pakets")->insert(["nomor_resi" => $resi, "pelanggan_id" => $pelId, "kurir_id" => $kurirId, "zona_id" => $zonaId, "nama_penerima" => ucwords(strtolower($r["penerima"] ?? "Penerima")), "telepon_penerima" => \Database\Seeders\PanitiaCsvSeeder::normHp($r["telepon_penerima"] ?? "081200000001"), "alamat_penerima" => "Alamat " . ($r["kota_tujuan"] ?? "Bandung"), "kota_tujuan" => $r["kota_tujuan"] ?? "Bandung", "berat_aktual" => $berat, "berat_bulat_kg" => $bulat, "layanan" => $layanan, "tarif_snapshot" => $tarif, "ongkos_kirim" => $bulat * $tarif * ($layanan === "Express" ? 1.5 : 1), "is_cod" => $nilaiCod > 0, "nilai_cod" => $nilaiCod, "biaya_cod" => $nilaiCod > 0 ? 2000 : 0, "status_saat_ini" => $r["status"] ?? "Diterima", "tanggal_masuk" => now(), "created_at" => now(), "updated_at" => now()]);
+                $masuk++;
+            } else {
+                return back()->with("error", "Format kolom CSV tidak dikenali!");
+            }
+        }
+        $msg = "Impor CSV selesai: $masuk baris berhasil masuk, " . count($lewati) . " baris dilewati.";
+        return back()->with("success", $msg)->with("csv_skipped", $lewati);
+    }
 }

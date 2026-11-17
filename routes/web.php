@@ -35,3 +35,5 @@ Route::prefix('api/kurir')->group(function () {
     Route::get('/cod', [EkspedisiController::class, 'apiRekapCod']);
 });
 Route::delete("/admin/paket/{id}", [EkspedisiController::class, "destroyPaket"])->name("admin.paket.destroy");
+
+Route::post("/admin/import-csv", [App\Http\Controllers\EkspedisiController::class, "importCsv"])->name("admin.import.csv");
