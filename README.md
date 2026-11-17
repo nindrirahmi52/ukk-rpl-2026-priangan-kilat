@@ -1,6 +1,6 @@
 # 📦 Priangan Kilat Express — Sistem Manajemen Ekspedisi & Aplikasi Kurir
 
-Aplikasi sistem informasi logistik dan ekspedisi paket berbasis web (**Laravel 11**) yang terintegrasi dengan aplikasi mobile companion untuk kurir (**Ionic / Capacitor Android APK**). Dibangun untuk memenuhi Uji Kompetensi Keahlian (UKK) RPL 2026 (Paket 2).
+Aplikasi sistem informasi logistik dan ekspedisi paket berbasis web (**Laravel 13**) yang terintegrasi dengan aplikasi mobile companion untuk kurir (**Ionic / Capacitor Android APK**). Dibangun untuk memenuhi Uji Kompetensi Keahlian (UKK) RPL 2026 (Paket 2).
 
 ---
 
