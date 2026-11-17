@@ -711,12 +711,14 @@ class EkspedisiController extends Controller
     }
 
 
-    public function destroyPaket($id)
-    {
-        $p = \Illuminate\Support\Facades\DB::table('pakets')->where('id', $id)->first();
-        if (!$p || !in_array($p->status_saat_ini, ['Diterima', 'Retur'])) {
-            return back()->with('error', 'Hanya paket Diterima atau Retur yang dapat dihapus!');
+    public function destroyPaket($id) {
+        $p = \Illuminate\Support\Facades\DB::table("pakets")->where("id", $id)->first();
+        if (!$p || !in_array($p->status_saat_ini, ["Diterima", "Retur"])) {
+            return back()->with("error", "Hanya paket Diterima atau Retur yang dapat dihapus!");
         }
+        \Illuminate\Support\Facades\DB::table("pakets")->where("id", $id)->delete();
+        return back()->with("success", "Data paket " . $p->nomor_resi . " berhasil dihapus!");
+    }
         \Illuminate\Support\Facades\DB::table('pakets')->where('id', $id)->delete();
         return back()->with('success', 'Data paket ' . $p->nomor_resi . ' berhasil dihapus!');
     }
