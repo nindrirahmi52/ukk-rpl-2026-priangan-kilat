@@ -80,9 +80,9 @@ priangan-kilat/
 | :--- | :--- | :--- | :--- | :--- |
 | **Admin Loket** | Web (`/`) | `admin_loket1` | `admin12345` | Input paket, kelola status, setoran COD, hapus paket Retur |
 | **Manajer** | Web (`/`) | `pak_dedi` | `manajer12345` | Laporan pendapatan, ubah tarif zona, kelola kurir |
-| **Kurir 1** | APK Android | `kur-01` | `kurir12345` | Hendra Utami (`KUR-01`) |
-| **Kurir 2** | APK Android | `kur-02` | `kurir12345` | Mega Saputra (`KUR-02` — membawa tepat 20 paket `Dikirim`) |
-| **Kurir 3** | APK Android | `kur-03` | `kurir12345` | Mega Santoso (`KUR-03`) |
+| **Kurir 1** | APK Android | `KUR-01` | `kurir12345` | Hendra Utami (`KUR-01`) |
+| **Kurir 2** | APK Android | `KUR-02` | `kurir12345` | Mega Saputra (`KUR-02` — membawa tepat 20 paket `Dikirim`) |
+| **Kurir 3** | APK Android | `KUR-03` | `kurir12345` | Mega Santoso (`KUR-03`) |
 
 ## Ringkasan Fitur CRUD (Penilaian UKK)
 * **Create:** Input transaksi pengiriman paket baru (`/admin/input`), tambah pelanggan (`/admin/pelanggan/simpan`), tambah akun kurir (`/admin/kurir/simpan`).
