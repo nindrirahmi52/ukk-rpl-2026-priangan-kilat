@@ -1,53 +1,80 @@
 @extends('layouts.app')
 @section('content')
+{{-- header hijau atas & form pencarian nomor resi tanpa perlu login --}}
 <div class="bg-forest py-4 border-top border-warning border-4 text-center">
     <span class="badge bg-gold mb-2">PRIANGAN KILAT EXPRESS</span>
     <h3 class="fw-bold text-white mb-3">Lacak Pengiriman Paket</h3>
     <form action="{{ url('/') }}" method="GET" class="d-flex justify-content-center gap-2 mx-auto" style="max-width: 620px;">
-        <input type="text" name="resi" class="form-control form-control-lg fw-bold" placeholder="Masukkan Nomor Resi (Contoh: PKE-261110-0001)" value="{{ request('resi', 'PKE-261110-0001') }}">
+        <input type="text" name="resi" class="form-control form-control-lg fw-bold" placeholder="Masukkan Nomor Resi (Contoh: PKE-261120-0001)" value="{{ request('resi') }}" required>
         <button type="submit" class="btn btn-emerald px-4">Lacak Paket</button>
     </form>
 </div>
 
 <div class="container my-4">
     <div class="row g-4">
-        <!-- Kolom Kiri: Hasil Lacak Resi Publik (Butir 4 & 7) -->
+        {{-- kolom kiri: hasil lacak resi publik (no hp udah disensor di controller biar aman) --}}
         <div class="col-md-7">
             <div class="card p-4 h-100">
-                <div class="p-3 rounded mb-3 border border-success" style="background:#E9F2EC;">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="fw-bold small">NOMOR RESI: <span class="text-success">{{ $paket->nomor_resi ?? 'PKE-261110-0001' }}</span> &nbsp;|&nbsp; TUJUAN: {{ strtoupper($paket->kota_tujuan ?? 'GARUT') }} ({{ strtoupper($paket->layanan ?? 'EXPRESS') }})</div>
-                            <div class="mt-1">Penerima: <strong>{{ $paket->nama_penerima ?? 'Budi Santoso' }}</strong> &nbsp;|&nbsp; No. Telepon: <strong class="text-success">{{ $telepon_samaran ?? '0812****789' }}</strong></div>
+                @if(request()->filled('resi'))
+                    @if($paket)
+                        {{-- kotak ringkasan info paket yang ketemu di database --}}
+                        <div class="p-3 rounded mb-3 border border-success" style="background:#E9F2EC;">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <div class="fw-bold small">NOMOR RESI: <span class="text-success">{{ $paket->nomor_resi }}</span> &nbsp;|&nbsp; TUJUAN: {{ strtoupper($paket->kota_tujuan) }} ({{ strtoupper($paket->layanan) }})</div>
+                                    <div class="mt-1">Penerima: <strong>{{ $paket->nama_penerima }}</strong> &nbsp;|&nbsp; No. Telepon: <strong class="text-success">{{ $telepon_samaran }}</strong></div>
+                                </div>
+                                <span class="badge bg-info-subtle text-info-emphasis px-3 py-2">{{ strtoupper($paket->status_saat_ini) }}</span>
+                            </div>
                         </div>
-                        <span class="badge bg-info-subtle text-info-emphasis px-3 py-2">{{ strtoupper($paket->status_saat_ini ?? 'DIKIRIM') }}</span>
-                    </div>
-                </div>
 
-                <h6 class="fw-bold mb-3">Riwayat Perjalanan Paket</h6>
-                <table class="table align-middle">
-                    <thead>
-                        <tr><th>WAKTU</th><th>STATUS</th><th>KETERANGAN</th></tr>
-                    </thead>
-                    <tbody>
-                        @forelse($riwayats ?? [] as $r)
-                        <tr>
-                            <td>{{ $r->waktu }}</td>
-                            <td><span class="badge bg-success-subtle text-success">{{ $r->status }}</span></td>
-                            <td>{{ $r->catatan }}</td>
-                        </tr>
-                        @empty
-                        <tr><td>10 Nov 2026, 14:20</td><td><span class="badge bg-success-subtle text-success">Dikirim</span></td><td>Paket dibawa kurir menuju alamat penerima</td></tr>
-                        <tr><td>10 Nov 2026, 11:05</td><td><span class="badge bg-danger-subtle text-danger">Gagal Kirim</span></td><td>Rumah kosong, pagar terkunci</td></tr>
-                        <tr><td>09 Nov 2026, 16:10</td><td><span class="badge bg-warning-subtle text-warning-emphasis">Transit</span></td><td>Paket berada di ruang sortir Hub Bandung Raya</td></tr>
-                        <tr><td>09 Nov 2026, 13:00</td><td><span class="badge bg-secondary-subtle text-secondary">Diterima</span></td><td>Paket diterima di loket Hub Bandung Raya</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                        {{-- tabel riwayat perubahan status dari tabel riwayat_statuses --}}
+                        <h6 class="fw-bold mb-3">Riwayat Perjalanan Paket</h6>
+                        <table class="table align-middle">
+                            <thead>
+                                <tr><th>WAKTU</th><th>STATUS</th><th>KETERANGAN</th></tr>
+                            </thead>
+                            <tbody>
+                                @forelse($riwayats as $r)
+                                    @php
+                                        $badgeWarna = match($r->status) {
+                                            'Terkirim'    => 'bg-success-subtle text-success',
+                                            'Dikirim'     => 'bg-primary-subtle text-primary',
+                                            'Gagal Kirim' => 'bg-danger-subtle text-danger',
+                                            'Transit'     => 'bg-warning-subtle text-warning-emphasis',
+                                            'Retur'       => 'bg-dark text-white',
+                                            default       => 'bg-secondary-subtle text-secondary',
+                                        };
+                                    @endphp
+                                    <tr>
+                                        <td>{{ \Carbon\Carbon::parse($r->waktu)->format('d M Y, H:i') }}</td>
+                                        <td><span class="badge {{ $badgeWarna }}">{{ $r->status }}</span></td>
+                                        <td>{{ $r->catatan }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="3" class="text-center text-muted py-3">Belum ada catatan riwayat perjalanan untuk paket ini.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    @else
+                        {{-- pesan kalo nomor resi yang diketik ga ada di database --}}
+                        <div class="alert alert-danger mb-0">
+                            Nomor resi <strong>{{ strtoupper(request('resi')) }}</strong> tidak ditemukan. Pastikan nomor resi yang dimasukkan sudah benar.
+                        </div>
+                    @endif
+                @else
+                    {{-- tampilan awal sebelum pelanggan nyari nomor resi --}}
+                    <div class="text-center text-muted my-auto py-5">
+                        <h6 class="fw-bold text-dark">Cek Status Pengiriman Anda</h6>
+                        <p class="small mb-0">Masukkan nomor resi pada kolom pencarian di atas untuk melihat posisi dan riwayat perjalanan paket secara real-time.</p>
+                    </div>
+                @endif
             </div>
         </div>
 
-        <!-- Kolom Kanan: Login Petugas -->
+        {{-- kolom kanan: form login internal buat admin loket sama manajer --}}
         <div class="col-md-5">
             <div class="card p-4">
                 <div class="text-center mb-3">

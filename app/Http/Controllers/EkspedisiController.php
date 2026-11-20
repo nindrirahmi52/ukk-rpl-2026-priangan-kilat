@@ -9,27 +9,23 @@ use Illuminate\Support\Facades\Http;
 
 class EkspedisiController extends Controller
 {
-    /**
-     * 1. HALAMAN PUBLIK (CEK RESI TANPA LOGIN)
-     * Menampilkan riwayat perjalanan paket dan menyamarkan nomor HP penerima di sisi server
-     * agar nomor utuh tidak bocor ke browser publik (sesuai Butir 4 & 7).
-     */
+    // 1. halaman publik buat cek resi tanpa login
+    // no hp penerima disensor di backend biar ga bocor utuh ke browser
     public function publik(Request $req)
     {
         $paket = null;
-        $riwayats = [];
-        $telepon_samaran = null;
+        $riwayats = [];$telepon_samaran = null;
 
         if ($req->filled('resi')) {
-            // Cari paket berdasarkan nomor resi yang diketik pelanggan
-            $paket = DB::table('pakets')->where('nomor_resi', $req->resi)->first();
+            // cari paket sesuai nomor resi yang diinput
+            $paket = DB::table('pakets')->where('nomor_resi',$req->resi)->first();
 
             if ($paket) {
-                // Sensor nomor HP di server: ambil 4 digit awal + **** + 3 digit akhir
-                $hp = $paket->telepon_penerima;
+                // ambil 4 angka depan sama 3 angka belakang aja, tengahnya dibintangin
+                $hp =$paket->telepon_penerima;
                 $telepon_samaran = substr($hp, 0, 4) . '****' . substr($hp, -3);
 
-                // Ambil jejak riwayat status diurutkan dari waktu terbaru
+                // ambil riwayat status diurutin dari yang paling baru
                 $riwayats = DB::table('riwayat_statuses')
                     ->where('paket_id', $paket->id)
                     ->orderBy('waktu', 'desc')
@@ -40,27 +36,24 @@ class EkspedisiController extends Controller
         return view('publik', compact('paket', 'riwayats', 'telepon_samaran'));
     }
 
-    /**
-     * 2. PROSES LOGIN & LOGOUT PETUGAS WEB (ADMIN & MANAJER)
-     * Mengecek kecocokan username & password ter-hash, lalu menyimpan peran ke session.
-     */
+    // 2. proses login & logout buat admin loket sama manajer
     public function login(Request $req)
     {
-        $user = DB::table('users')->where('username', $req->username)->first();
+        $user = DB::table('users')->where('username',$req->username)->first();
 
-        // Tolak jika user tidak ditemukan atau password salah
-        if (!$user || !Hash::check($req->password, $user->password)) {
+        // cek user ada atau password cocok sama hash di db
+        if (!$user || !Hash::check($req->password,$user->password)) {
             return back()->with('error', 'Username atau password salah!');
         }
 
-        // Simpan identitas dan role ke session server
+        // simpen data login ke session
         session([
             'user_id' => $user->id,
             'nama'    => $user->nama,
             'role'    => $user->role
         ]);
 
-        // Arahkan dashboard sesuai hak akses masing-masing
+        // lempar ke dashboard masing-masing sesuai role
         return $user->role == 'manajer' ? redirect('/manajer') : redirect('/admin/input');
     }
 
@@ -70,25 +63,20 @@ class EkspedisiController extends Controller
         return redirect('/');
     }
 
-    /**
-     * 3. FORM INPUT PAKET BARU (KHUSUS ADMIN LOKET)
-     */
+    // 3. nampilin form input paket baru (khusus admin)
     public function formInput()
     {
-        // Blokir jika yang mengakses bukan Admin (misal Manajer tembak URL langsung)
+        // jaga-jaga kalo manajer atau tamu tembak url langsung
         if (session('role') != 'admin') abort(403, 'Akses khusus Admin!');
 
         $pelanggans = DB::table('pelanggans')->get();
-        $resi_otomatis = $this->buatResiHarian();
+        $resi_otomatis =$this->buatResiHarian();
 
         return view('admin_input', compact('pelanggans', 'resi_otomatis'));
     }
 
-    /**
-     * GENERATOR NOMOR RESI OTOMATIS (Format: PKE-YYMMDD-0001)
-     * Mengecek resi terakhir hari ini di database dan menaikkan nomor urutnya (+1),
-     * otomatis reset ke 0001 saat ganti tanggal (sesuai Butir 1).
-     */
+    // bikin nomor resi otomatis format PKE-YYMMDD-0001
+    // kalo ganti hari otomatis ngulang lagi dari 0001
     private function buatResiHarian()
     {
         $prefix = 'PKE-' . date('ymd') . '-';
@@ -101,13 +89,9 @@ class EkspedisiController extends Controller
         return $prefix . str_pad($urut, 4, '0', STR_PAD_LEFT);
     }
 
-    /**
-     * INTEGRASI API PUSAT WILAYAH + FALLBACK ZONA MANUAL (Butir 11)
-     * Memanggil endpoint GET /wilayah?kota=... dengan header X-API-Key dari .env.
-     * Jika layanan mati, timeout, API key salah (401), atau kota tidak dikenal (zona: null),
-     * sistem otomatis memakai zona pilihan manual Admin tanpa crash.
-     */
-    private function cekZonaDariApi($kotaTujuan, $zonaPilihanAdmin)
+    // nembak api pusat wilayah buat cek zona otomatis
+    // kalo api mati / timeout / kota ga ketemu, otomatis fallback pake pilihan manual admin biar ga error
+    private function cekZonaDariApi($kotaTujuan,$zonaPilihanAdmin)
     {
         try {
             $response = Http::timeout(3)->withHeaders([
@@ -116,69 +100,60 @@ class EkspedisiController extends Controller
                 'kota' => $kotaTujuan
             ]);
 
-            // Jika API merespons 200 OK dan mengembalikan angka zona yang valid
-            if ($response->successful() && $response->json('zona') !== null) {
+            if ($response->successful() &&$response->json('zona') !== null) {
                 return [
                     'zona_angka' => (int) $response->json('zona'),
                     'is_manual'  => false
                 ];
             }
         } catch (\Exception $e) {
-            // Tangkap error jaringan/timeout agar loket tetap berjalan normal
+            // biarin lanjut ke fallback manual kalo koneksi gagal
         }
 
-        // Fallback ke input manual Admin jika API gagal atau kota tidak terdaftar
         return [
             'zona_angka' => (int) $zonaPilihanAdmin,
             'is_manual'  => true
         ];
     }
 
-    /**
-     * 4. SIMPAN TRANSAKSI PAKET BARU (Butir Inti 2, 1, 8, 11 + Opsional O1 & O2)
-     * Menghitung pembulatan berat, volumetrik, ongkir terkunci (snapshot), COD 2%, dan asuransi.
-     */
+    // 4. simpan transaksi paket baru ke database
     public function simpanPaket(Request $req)
     {
         if (session('role') != 'admin') abort(403);
 
-        // Validasi nomor telepon wajib angka murni dan minimal 10 digit
+        // pastiin no hp angka semua & minimal 10 digit
         if (!ctype_digit($req->telepon_penerima) || strlen($req->telepon_penerima) < 10) {
             return back()->with('error', 'Nomor telepon wajib angka minimal 10 digit!');
         }
 
-        // Cek zona tujuan ke API Pusat Wilayah (otomatis fallback jika mati/tidak dikenal)
-        $hasilZona = $this->cekZonaDariApi($req->kota_tujuan, $req->zona_id);
-        $zona = DB::table('tarif_zonas')->where('zona', $hasilZona['zona_angka'])->first();
-        $tarif_per_kg = $zona ? $zona->tarif_per_kg : 8000;
+        // cek tarif per kg sesuai zona tujuan
+        $hasilZona = $this->cekZonaDariApi($req->kota_tujuan, $req->zona_id);$zona = DB::table('tarif_zonas')->where('zona', $hasilZona['zona_angka'])->first();$tarif_per_kg = $zona ? $zona->tarif_per_kg : 8000;
 
-        // Hitung berat volumetrik: (P x L x T) / 6000 (Fitur Opsional O1)
+        // rumus berat volumetrik: (p * l * t) / 6000
         $berat_vol = (($req->panjang_cm ?? 0) * ($req->lebar_cm ?? 0) * ($req->tinggi_cm ?? 0)) / 6000;
 
-        // Ambil nilai terbesar antara berat timbangan aktual vs volumetrik, bulatkan ke atas min 1 kg
-        $berat_pakai = max($req->berat_aktual, $berat_vol);
+        // bandingin berat asli sama berat volumetrik, ambil yang paling gede terus bulatin ke atas (min 1 kg)
+        $berat_pakai = max($req->berat_aktual,$berat_vol);
         $berat_bulat = max(1, (int) ceil($berat_pakai));
 
-        // Hitung ongkos kirim dasar, tambah +50% jika layanan Express
+        // hitung ongkir dasar, kalo express tambah 50%
         $ongkir = $berat_bulat * $tarif_per_kg;
-        if ($req->layanan == 'Express') {
-            $ongkir = $ongkir + ($ongkir * 0.5);
+        if ($req->layanan == 'Express') {$ongkir = $ongkir + ($ongkir * 0.5);
         }
 
-        // Hitung biaya layanan COD 2% dari nilai barang (minimum Rp2.000)
+        // biaya cod 2% dari nilai barang, minimal 2000
         $nilai_cod = (float) ($req->nilai_cod ?? 0);
-        $is_cod = $nilai_cod > 0;
+        $is_cod =$nilai_cod > 0;
         $biaya_cod = $is_cod ? max(2000, $nilai_cod * 0.02) : 0;
 
-        // Hitung asuransi opsional 0,5% dari nilai barang (Fitur Opsional O2)
-        $pakai_asuransi = $req->has('pakai_asuransi');
+        // asuransi opsional 0,5% dari nilai barang
+        $pakai_asuransi =$req->has('pakai_asuransi');
         $nilai_barang = (float) ($req->nilai_barang ?? 0);
         $biaya_asuransi = $pakai_asuransi ? ($nilai_barang * 0.005) : 0;
 
-        $resi = $this->buatResiHarian();
+        $resi =$this->buatResiHarian();
 
-        // Simpan data paket beserta tarif_snapshot agar perubahan harga zona di masa depan
-        // tidak mengubah ongkir transaksi lama (Butir Inti 2)
+        // kunci tarif_snapshot di sini biar kalo besok manajer ubah harga zona, transaksi lama ga ikut berubah
         $paket_id = DB::table('pakets')->insertGetId([
             'nomor_resi'         => $resi,
             'pelanggan_id'       => $req->pelanggan_id,
@@ -210,7 +185,7 @@ class EkspedisiController extends Controller
             'updated_at'         => now(),
         ]);
 
-        // Catat log riwayat pertama kali paket diterima di loket (Butir 4)
+        // catat log status pertama kali masuk loket
         DB::table('riwayat_statuses')->insert([
             'paket_id' => $paket_id,
             'user_id'  => session('user_id'),
@@ -222,22 +197,17 @@ class EkspedisiController extends Controller
         return redirect('/admin/paket')->with('pesan', 'Paket berhasil disimpan: ' . $resi);
     }
 
-    /**
-     * 5. DAFTAR PAKET & STATE MACHINE STATUS BERJENJANG (Butir Inti 3, 5, 6 + O4)
-     * Mengatur alur status agar tidak bisa loncat, membatasi beban kurir maksimal 20 paket,
-     * dan memaksa Retur setelah 2x gagal kirim.
-     */
+    // 5. daftar semua paket & atur perpindahan status berjenjang
     public function daftarPaket()
     {
         if (session('role') != 'admin') abort(403);
 
-        // Hitung statistik ringkas untuk kartu indikator di atas tabel
+        // itung angka buat card ringkasan di atas tabel
         $jml_tertahan   = DB::table('pakets')->where('status_saat_ini', 'Transit')
                             ->where('updated_at', '<=', now()->subDays(3))->count();
-        $jml_dikirim    = DB::table('pakets')->where('status_saat_ini', 'Dikirim')->count();
-        $jml_verifikasi = DB::table('pakets')->where('perlu_verifikasi', true)->count();
+        $jml_dikirim    = DB::table('pakets')->where('status_saat_ini', 'Dikirim')->count();$jml_verifikasi = DB::table('pakets')->where('perlu_verifikasi', true)->count();
 
-        // Ambil daftar paket beserta nama kurir & zona untuk ditampilkan di tabel
+        // join ke tabel users & tarif_zonas biar nama kurir sama zonanya muncul
         $pakets = DB::table('pakets')
             ->leftJoin('users', 'pakets.kurir_id', '=', 'users.id')
             ->leftJoin('tarif_zonas', 'pakets.zona_id', '=', 'tarif_zonas.id')
@@ -245,13 +215,12 @@ class EkspedisiController extends Controller
             ->orderBy('pakets.id', 'desc')
             ->get();
 
-        // Ambil daftar kurir aktif beserta jumlah paket aktif yang sedang dibawa
+        // ambil kurir yang aktif + hitung berapa paket yang lagi dia bawa sekarang
         $kurirs = DB::table('users')
             ->where('role', 'kurir')
             ->where('status_aktif', true)
             ->get()
-            ->map(function ($k) {
-                $k->beban_aktif = DB::table('pakets')
+            ->map(function ($k) {$k->beban_aktif = DB::table('pakets')
                     ->where('kurir_id', $k->id)
                     ->where('status_saat_ini', 'Dikirim')
                     ->count();
@@ -265,15 +234,14 @@ class EkspedisiController extends Controller
     {
         if (session('role') != 'admin') abort(403);
 
-        $paket = DB::table('pakets')->where('id', $req->paket_id)->first();
+        $paket = DB::table('pakets')->where('id',$req->paket_id)->first();
         if (!$paket) return back()->with('error', 'Paket tidak ditemukan!');
 
-        // Kunci status final: Terkirim dan Retur tidak dapat diubah lagi
+        // kalo udah terkirim atau retur ga boleh diutak-atik lagi
         if (in_array($paket->status_saat_ini, ['Terkirim', 'Retur'])) {
             return back()->with('error', 'Status Terkirim atau Retur sudah final!');
         }
-
-        // Tahap 1: Diterima -> Transit
+// tahap 1: dari Diterima pindah ke Transit
         if ($req->aksi == 'ke_transit' && $paket->status_saat_ini == 'Diterima') {
             DB::table('pakets')->where('id', $paket->id)->update([
                 'status_saat_ini' => 'Transit',
@@ -289,18 +257,17 @@ class EkspedisiController extends Controller
             return back()->with('pesan', 'Status diubah ke Transit!');
         }
 
-        // Tahap 2: Transit / Gagal Kirim (belum 2x) -> Dikirim (wajib pilih kurir aktif)
+        // tahap 2: dari Transit atau Gagal Kirim (< 2x) tugaskan ke kurir -> Dikirim
         if ($req->aksi == 'tugaskan_kurir' && in_array($paket->status_saat_ini, ['Transit', 'Gagal Kirim'])) {
-            // Tolak kirim ulang jika sudah gagal 2 kali (Butir 5)
+            // kalo udah gagal 2x ga boleh dikirim ulang, harus retur
             if ($paket->status_saat_ini == 'Gagal Kirim' && $paket->gagal_kirim_count >= 2) {
                 return back()->with('error', 'Sudah gagal 2x, hanya boleh diproses Retur!');
             }
 
-            // Pastikan kurir ada dan berstatus aktif (Butir 6)
             $kurir = DB::table('users')->where('id', $req->kurir_id)->where('status_aktif', true)->first();
             if (!$kurir) return back()->with('error', 'Kurir tidak ditemukan atau sedang nonaktif!');
 
-            // Cek batas muatan maksimal 20 paket aktif berstatus Dikirim per kurir (Butir 6)
+            // cek kuota kurir maksimal cuma boleh bawa 20 paket aktif
             $beban = DB::table('pakets')
                 ->where('kurir_id', $kurir->id)
                 ->where('status_saat_ini', 'Dikirim')
@@ -325,7 +292,7 @@ class EkspedisiController extends Controller
             return back()->with('pesan', 'Paket berhasil ditugaskan ke ' . $kurir->kode_kurir);
         }
 
-        // Tahap 3: Gagal Kirim (>= 2x) -> Retur (Final)
+        // tahap 3: kalo udah gagal kirim >= 2x baru bisa diproses Retur
         if ($req->aksi == 'ke_retur' && $paket->status_saat_ini == 'Gagal Kirim' && $paket->gagal_kirim_count >= 2) {
             DB::table('pakets')->where('id', $paket->id)->update([
                 'status_saat_ini' => 'Retur',
@@ -341,18 +308,16 @@ class EkspedisiController extends Controller
             return back()->with('pesan', 'Paket berhasil diproses Retur!');
         }
 
-        // Tolak semua permintaan perubahan status yang melompati urutan
+        // tolak kalo statusnya loncat ga sesuai urutan
         return back()->with('error', 'Tidak boleh loncat status!');
     }
 
-    /**
-     * 6. HALAMAN SETORAN COD, KELOLA KURIR & PELANGGAN (Butir 6, 8, 9, 12)
-     */
+    // 6. halaman kelola setoran cod, kurir, sama pelanggan
     public function halamanCodKurir()
     {
         if (session('role') != 'admin') abort(403);
 
-        // Ambil semua paket COD beserta info kurirnya
+        // ambil daftar paket cod aja
         $paketCod = DB::table('pakets')
             ->leftJoin('users', 'pakets.kurir_id', '=', 'users.id')
             ->where('pakets.is_cod', true)
@@ -360,7 +325,7 @@ class EkspedisiController extends Controller
             ->orderBy('pakets.id', 'desc')
             ->get();
 
-        // Ambil daftar seluruh kurir beserta jumlah beban aktifnya
+        // list semua kurir + total paket aktif yang lagi dibawa
         $kurirs = DB::table('users')
             ->where('role', 'kurir')
             ->get()
@@ -377,7 +342,7 @@ class EkspedisiController extends Controller
         return view('admin_cod_kurir', compact('paketCod', 'kurirs', 'pelanggans'));
     }
 
-    // Konfirmasi uang COD sudah disetor kurir (hanya paket Terkirim & belum disetor)
+    // tandain uang cod udah disetor kurir ke loket
     public function konfirmasiSetoranCod(Request $req)
     {
         if (session('role') != 'admin') abort(403);
@@ -421,7 +386,7 @@ class EkspedisiController extends Controller
         return back()->with('pesan', 'Akun kurir baru berhasil dibuat!');
     }
 
-    // Aktifkan / Nonaktifkan kurir (tolak nonaktif jika masih bawa paket Dikirim - Butir 6)
+    // aktifin / nonaktifin kurir (kalo masih bawa paket dikirim, gaboleh dinonaktifin)
     public function toggleStatusKurir(Request $req)
     {
         if (session('role') != 'admin') abort(403);
@@ -444,7 +409,7 @@ class EkspedisiController extends Controller
         return back()->with('pesan', 'Status kurir ' . $kurir->kode_kurir . ' berhasil diperbarui!');
     }
 
-    // Reset password kurir jadi sementara (kurir12345) & wajib ganti saat login berikutnya (Butir 12)
+    // reset password kurir balik ke default & paksa ganti pas login di apk
     public function resetSandiKurir(Request $req)
     {
         if (session('role') != 'admin') abort(403);
@@ -478,10 +443,7 @@ class EkspedisiController extends Controller
         return back()->with('pesan', 'Data pelanggan baru berhasil ditambahkan!');
     }
 
-    /**
-     * 7. HALAMAN MANAJER (TARIF, LAPORAN PENGIRIMAN, PENDAPATAN ZONA & REKAP COD KURIR)
-     * Sesuai Butir 9 & Opsional O3 (Performa Kurir).
-     */
+    // 7. dashboard manajer (laporan pendapatan per zona, filter tanggal, rekap cod kurir, ubah tarif)
     public function halamanManajer(Request $req)
     {
         if (session('role') != 'manajer') abort(403, 'Akses khusus Manajer!');
@@ -490,18 +452,18 @@ class EkspedisiController extends Controller
         $dari   = $req->dari;
         $sampai = $req->sampai;
 
-        // Query dasar filter tanggal_masuk (Butir 9)
+        // filter berdasarkan tanggal masuk kalo diisi
         $queryPaket = DB::table('pakets');
         if ($dari)   $queryPaket->whereDate('tanggal_masuk', '>=', $dari);
         if ($sampai) $queryPaket->whereDate('tanggal_masuk', '<=', $sampai);
 
-        // Laporan 2A: Jumlah paket masuk dikelompokkan berdasarkan status saat ini
+        // hitung total paket per status
         $laporanStatus = (clone $queryPaket)
             ->select('status_saat_ini', DB::raw('COUNT(*) as total'))
             ->groupBy('status_saat_ini')
             ->get();
 
-        // Laporan 2B: Pendapatan per zona (ongkos_kirim sudah terkunci snapshot saat input)
+        // hitung total pendapatan ongkir, biaya cod, sama asuransi per zona
         $pendapatanZona = (clone $queryPaket)
             ->join('tarif_zonas', 'pakets.zona_id', '=', 'tarif_zonas.id')
             ->select(
@@ -514,7 +476,7 @@ class EkspedisiController extends Controller
             ->orderBy('tarif_zonas.zona')
             ->get();
 
-        // Laporan 3: Rekap COD kumulatif (Terkirim) & Performa per Kurir (termasuk kurir nonaktif)
+        // rekap uang cod yang belum & sudah disetor per kurir
         $rekapKurir = DB::table('users')
             ->where('role', 'kurir')
             ->get()
@@ -554,9 +516,8 @@ class EkspedisiController extends Controller
         return back()->with('pesan', 'Tarif zona berhasil diperbarui (ongkir paket lama tetap memakai harga saat transaksi)!');
     }
 
-    /**
-     * 8. REST API LENGKAP UNTUK APK MOBILE KURIR (Butir 12, 13, 14)
-     */
+    // 8. rest api json buat aplikasi mobile kurir (ionic)
+    // ngecek bearer token dari header request sebelum ngasih akses
     private function cekAuthKurirApi(Request $req)
     {
         $token = $req->header('Authorization') ?? $req->bearerToken() ?? $req->input('token');
@@ -570,7 +531,7 @@ class EkspedisiController extends Controller
             ->first();
     }
 
-    // API 1: Login Kurir dengan Kode Kurir & Password (Butir 12)
+    // api login kurir, balikin token random buat disimpen di localStorage apk
     public function apiLoginKurir(Request $req)
     {
         $kurir = DB::table('users')
@@ -593,7 +554,7 @@ class EkspedisiController extends Controller
         ]);
     }
 
-    // API 2: Ganti Password Kurir (Wajib saat login pertama / setelah reset Admin - Butir 12)
+    // api ganti password dari halaman profil kurir
     public function apiGantiPassword(Request $req)
     {
         $kurir = $this->cekAuthKurirApi($req);
@@ -612,7 +573,7 @@ class EkspedisiController extends Controller
         return response()->json(['message' => 'Password berhasil diperbarui!']);
     }
 
-    // API 3: Daftar Tugas Pengantaran Kurir (Hanya status Dikirim milik kurir ybs - Butir 13)
+    // api ambil daftar paket tugas kurir (cuma yang statusnya Dikirim)
     public function apiDaftarPaket(Request $req)
     {
         $kurir = $this->cekAuthKurirApi($req);
@@ -627,13 +588,13 @@ class EkspedisiController extends Controller
         return response()->json(['data' => $pakets]);
     }
 
-    // API 4: Update Status Terkirim atau Gagal Kirim oleh Kurir (Butir 4, 5, 13)
+    // api update status paket di lapangan (Terkirim atau Gagal Kirim)
     public function apiUpdateStatusPaket(Request $req)
     {
         $kurir = $this->cekAuthKurirApi($req);
         if (!$kurir) return response()->json(['message' => 'Unauthorized'], 401);
 
-        // Kunci kepemilikan: pastikan paket benar-benar ditugaskan ke kurir yang login
+        // pastiin paket ini emang tugasnya kurir yang lagi login
         $paket = DB::table('pakets')
             ->where('id', $req->paket_id)
             ->where('kurir_id', $kurir->id)
@@ -646,7 +607,7 @@ class EkspedisiController extends Controller
             return response()->json(['message' => 'Status paket sudah tidak aktif dikirim!'], 422);
         }
 
-        $statusBaru = $req->status; // 'Terkirim' atau 'Gagal Kirim'
+        $statusBaru = $req->status;
         $catatan    = trim((string) $req->catatan);
 
         if ($statusBaru === 'Terkirim') {
@@ -665,7 +626,7 @@ class EkspedisiController extends Controller
         }
 
         if ($statusBaru === 'Gagal Kirim') {
-            // Catatan wajib diisi untuk Gagal Kirim (Butir 13)
+            // kalo gagal kirim wajib isi alasan biar jelas di riwayat
             if (empty($catatan)) {
                 return response()->json(['message' => 'Catatan alasan gagal kirim wajib diisi!'], 422);
             }
@@ -689,7 +650,7 @@ class EkspedisiController extends Controller
         return response()->json(['message' => 'Status tidak valid!'], 422);
     }
 
-    // API 5: Rekap Paket COD Terkirim & Total Uang COD Belum Disetor Kurir (Butir 14)
+    // api cek rekap uang cod yang dibawa kurir & belum disetor ke loket
     public function apiRekapCod(Request $req)
     {
         $kurir = $this->cekAuthKurirApi($req);
@@ -710,81 +671,141 @@ class EkspedisiController extends Controller
         ]);
     }
 
-
+    // 9. hapus data paket (cuma dibolehin kalo statusnya masih Diterima atau udah Retur)
     public function destroyPaket($id)
     {
-        $p = \Illuminate\Support\Facades\DB::table('pakets')->where('id', $id)->first();
+        $p = DB::table('pakets')->where('id', $id)->first();
+
         if (!$p || !in_array($p->status_saat_ini, ['Diterima', 'Retur'])) {
             return back()->with('error', 'Hanya paket Diterima atau Retur yang dapat dihapus!');
         }
-        \Illuminate\Support\Facades\DB::table('pakets')->where('id', $id)->delete();
+
+        DB::table('pakets')->where('id', $id)->delete();
         return back()->with('success', 'Data paket ' . $p->nomor_resi . ' berhasil dihapus!');
     }
 
-    public function importCsv(\Illuminate\Http\Request $req)
+    // 10. fitur upload & impor file csv (otomatis deteksi csv kurir, pelanggan, atau paket)
+    // kalo ada baris yang duplikat atau kurirnya ga valid langsung dilewatin biar ga error 500
+    public function importCsv(Request $req)
     {
         $req->validate(['file_csv' => 'required|file']);
+
         $rows = \Database\Seeders\PanitiaCsvSeeder::bacaCsv($req->file('file_csv')->getRealPath());
         if (empty($rows)) return back()->with('error', 'File CSV kosong atau format header tidak sesuai!');
+
         $header = array_keys($rows[0]);
         $masuk = 0;
         $lewati = [];
 
         foreach ($rows as $idx => $r) {
             $baris = $idx + 2;
+
+            // cek kalo header csv-nya format data kurir
             if (in_array('kode', $header) && in_array('nama', $header)) {
                 $kode = strtoupper($r['kode'] ?? '');
-                if (empty($kode) || empty($r['nama'])) { $lewati[] = "Baris $baris: Data kurir tidak lengkap"; continue; }
-                if (\Illuminate\Support\Facades\DB::table('users')->where('kode_kurir', $kode)->exists()) { $lewati[] = "Baris $baris: Kode kurir $kode duplikat"; continue; }
-                \Illuminate\Support\Facades\DB::table('users')->insert([
-                    'kode_kurir' => $kode, 'username' => strtolower($kode), 'nama' => ucwords(strtolower($r['nama'])),
-                    'no_telepon' => \Database\Seeders\PanitiaCsvSeeder::normHp($r['telepon'] ?? ''),
-                    'password' => \Illuminate\Support\Facades\Hash::make('kurir12345'), 'role' => 'kurir',
-                    'status_aktif' => true, 'created_at' => now(), 'updated_at' => now()
+                if (empty($kode) || empty($r['nama'])) {
+                    $lewati[] = "Baris $baris: Data kurir tidak lengkap";
+                    continue;
+                }
+                if (DB::table('users')->where('kode_kurir', $kode)->exists()) {
+                    $lewati[] = "Baris $baris: Kode kurir $kode duplikat";
+                    continue;
+                }
+
+                DB::table('users')->insert([
+                    'kode_kurir'   => $kode,
+                    'username'     => strtolower($kode),
+                    'nama'         => ucwords(strtolower($r['nama'])),
+                    'no_telepon'   => \Database\Seeders\PanitiaCsvSeeder::normHp($r['telepon'] ?? ''),
+                    'password'     => Hash::make('kurir12345'),
+                    'role'         => 'kurir',
+                    'status_aktif' => true,
+                    'created_at'   => now(),
+                    'updated_at'   => now()
                 ]);
                 $masuk++;
+
+            // cek kalo header csv-nya format data pelanggan
             } elseif (in_array('alamat', $header) && in_array('kota', $header)) {
                 $hp = \Database\Seeders\PanitiaCsvSeeder::normHp($r['telepon'] ?? '');
-                if (empty($r['nama']) || strlen($hp) < 9) { $lewati[] = "Baris $baris: Nama/telepon pelanggan tidak valid"; continue; }
-                if (\Illuminate\Support\Facades\DB::table('pelanggans')->where('no_telepon', $hp)->exists()) { $lewati[] = "Baris $baris: No HP pelanggan $hp sudah terdaftar (duplikat)"; continue; }
-                \Illuminate\Support\Facades\DB::table('pelanggans')->insert([
-                    'nama' => ucwords(strtolower($r['nama'])), 'no_telepon' => $hp,
-                    'alamat' => trim(($r['alamat'] ?? '') . ', ' . ($r['kota'] ?? ''), ', '),
-                    'created_at' => now(), 'updated_at' => now()
+                if (empty($r['nama']) || strlen($hp) < 9) {
+                    $lewati[] = "Baris $baris: Nama/telepon pelanggan tidak valid";
+                    continue;
+                }
+                if (DB::table('pelanggans')->where('no_telepon', $hp)->exists()) {
+                    $lewati[] = "Baris $baris: No HP pelanggan $hp sudah terdaftar (duplikat)";
+                    continue;
+                }
+
+                DB::table('pelanggans')->insert([
+                    'nama'       => ucwords(strtolower($r['nama'])),
+                    'no_telepon' => $hp,
+                    'alamat'     => trim(($r['alamat'] ?? '') . ', ' . ($r['kota'] ?? ''), ', '),
+                    'created_at' => now(),
+                    'updated_at' => now()
                 ]);
                 $masuk++;
+
+            // cek kalo header csv-nya format data paket
             } elseif (in_array('no_resi', $header)) {
                 $resi = strtoupper($r['no_resi'] ?? '');
                 $berat = (float) ($r['berat_kg'] ?? 0);
                 $kodeK = strtoupper($r['kode_kurir'] ?? '');
-                if (empty($resi) || $berat <= 0) { $lewati[] = "Baris $baris: Resi kosong atau berat <= 0"; continue; }
-                if (\Illuminate\Support\Facades\DB::table('pakets')->where('nomor_resi', $resi)->exists()) { $lewati[] = "Baris $baris: Resi $resi duplikat"; continue; }
+
+                if (empty($resi) || $berat <= 0) {
+                    $lewati[] = "Baris $baris: Resi kosong atau berat <= 0";
+                    continue;
+                }
+                if (DB::table('pakets')->where('nomor_resi', $resi)->exists()) {
+                    $lewati[] = "Baris $baris: Resi $resi duplikat";
+                    continue;
+                }
+
+                // pastiin kode kurir terdaftar di db sebelum dimasukin
                 $kurirId = null;
                 if (!empty($kodeK)) {
-                    $kurirId = \Illuminate\Support\Facades\DB::table('users')->where('role', 'kurir')->where('kode_kurir', $kodeK)->value('id');
-                    if (!$kurirId) { $lewati[] = "Baris $baris ($resi): Kurir $kodeK tidak terdaftar"; continue; }
+                    $kurirId = DB::table('users')->where('role', 'kurir')->where('kode_kurir', $kodeK)->value('id');
+                    if (!$kurirId) {
+                        $lewati[] = "Baris $baris ($resi): Kurir $kodeK tidak terdaftar";
+                        continue;
+                    }
                 }
-                $pelId = \Illuminate\Support\Facades\DB::table('pelanggans')->value('id') ?? 1;
+
+                $pelId = DB::table('pelanggans')->value('id') ?? 1;
                 $zonaId = \Database\Seeders\PanitiaCsvSeeder::deteksiZonaId($r['kota_tujuan'] ?? 'Bandung');
-                $tarif = \Illuminate\Support\Facades\DB::table('tarif_zonas')->where('id', $zonaId)->value('tarif_per_kg') ?? 8000;
+                $tarif = DB::table('tarif_zonas')->where('id', $zonaId)->value('tarif_per_kg') ?? 8000;
                 $bulat = max(1, (int) ceil($berat));
                 $layanan = ($r['layanan'] ?? 'Reguler') === 'Express' ? 'Express' : 'Reguler';
                 $nilaiCod = (float) ($r['nilai_cod'] ?? 0);
-                \Illuminate\Support\Facades\DB::table('pakets')->insert([
-                    'nomor_resi' => $resi, 'pelanggan_id' => $pelId, 'kurir_id' => $kurirId, 'zona_id' => $zonaId,
-                    'nama_penerima' => ucwords(strtolower($r['penerima'] ?? 'Penerima')),
+
+                DB::table('pakets')->insert([
+                    'nomor_resi'       => $resi,
+                    'pelanggan_id'     => $pelId,
+                    'kurir_id'         => $kurirId,
+                    'zona_id'          => $zonaId,
+                    'nama_penerima'    => ucwords(strtolower($r['penerima'] ?? 'Penerima')),
                     'telepon_penerima' => \Database\Seeders\PanitiaCsvSeeder::normHp($r['telepon_penerima'] ?? '081200000001'),
-                    'alamat_penerima' => 'Alamat ' . ($r['kota_tujuan'] ?? 'Bandung'), 'kota_tujuan' => $r['kota_tujuan'] ?? 'Bandung',
-                    'berat_aktual' => $berat, 'berat_bulat_kg' => $bulat, 'layanan' => $layanan, 'tarif_snapshot' => $tarif,
-                    'ongkos_kirim' => $bulat * $tarif * ($layanan === 'Express' ? 1.5 : 1),
-                    'is_cod' => $nilaiCod > 0, 'nilai_cod' => $nilaiCod, 'biaya_cod' => $nilaiCod > 0 ? 2000 : 0,
-                    'status_saat_ini' => $r['status'] ?? 'Diterima', 'tanggal_masuk' => now(), 'created_at' => now(), 'updated_at' => now()
+                    'alamat_penerima'  => 'Alamat ' . ($r['kota_tujuan'] ?? 'Bandung'),
+                    'kota_tujuan'      => $r['kota_tujuan'] ?? 'Bandung',
+                    'berat_aktual'     => $berat,
+                    'berat_bulat_kg'   => $bulat,
+                    'layanan'          => $layanan,
+                    'tarif_snapshot'   => $tarif,
+                    'ongkos_kirim'     => $bulat * $tarif * ($layanan === 'Express' ? 1.5 : 1),
+                    'is_cod'           => $nilaiCod > 0,
+                    'nilai_cod'        => $nilaiCod,
+                    'biaya_cod'        => $nilaiCod > 0 ? 2000 : 0,
+                    'status_saat_ini'  => $r['status'] ?? 'Diterima',
+                    'tanggal_masuk'    => now(),
+                    'created_at'       => now(),
+                    'updated_at'       => now()
                 ]);
                 $masuk++;
             } else {
                 return back()->with('error', 'Format kolom CSV tidak dikenali!');
             }
         }
+
         $msg = "Impor CSV selesai: $masuk baris berhasil masuk, " . count($lewati) . " baris dilewati.";
         return back()->with('success', $msg)->with('csv_skipped', $lewati);
     }

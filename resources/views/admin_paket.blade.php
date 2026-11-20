@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daftar Paket & Status - Priangan Kilat Express</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="{{ asset('bootstrap/css/bootstrap.min.css') }}" rel="stylesheet">
     <style>
         body { background-color: #f4f6f4; font-family: system-ui, -apple-system, sans-serif; }
         .sidebar { background-color: #143624; min-height: 100vh; color: #fff; }
@@ -20,9 +20,11 @@
 @php
     use Illuminate\Support\Facades\DB;
 
+    // ambil parameter pencarian & filter status dari url
     $q = request('q');
     $statusFilter = request('status');
 
+    // join tabel pakets sama tarif_zonas & users biar nama zona sama kode kurirnya muncul
     $query = DB::table('pakets')
         ->leftJoin('tarif_zonas', 'pakets.zona_id', '=', 'tarif_zonas.id')
         ->leftJoin('users', 'pakets.kurir_id', '=', 'users.id')
@@ -47,6 +49,7 @@
 
     $daftarPaket = $query->get();
 
+    // ambil kurir yang aktif + itung berapa paket dikirim yang lagi dia bawa (maks 20)
     $kurirs = DB::table('users')
         ->where('role', 'kurir')
         ->where('status_aktif', true)
@@ -59,6 +62,7 @@
             return $k;
         });
 
+    // itung statistik kartu atas (termasuk penanda paket transit > 3 hari)
     $tertahanTransit = DB::table('pakets')
         ->where('status_saat_ini', 'Transit')
         ->where('tanggal_masuk', '<', now()->subDays(3))
@@ -69,7 +73,7 @@
 
 <div class="container-fluid">
     <div class="row">
-        <!-- Sidebar -->
+        {{-- menu navigasi samping khusus admin --}}
         <div class="col-md-2 sidebar p-3 d-flex flex-column justify-content-between">
             <div>
                 <div class="d-flex align-items-center gap-2 mb-4 px-2">
@@ -94,9 +98,9 @@
             </div>
         </div>
 
-        <!-- Main Content -->
+        {{-- konten utama daftar paket --}}
         <div class="col-md-10 p-4">
-            <!-- Ringkasan Atas -->
+            {{-- 3 kartu ringkasan indikator di atas --}}
             <div class="row g-3 mb-4">
                 <div class="col-md-4">
                     <div class="card border-0 shadow-sm border-start border-danger border-4">
@@ -124,7 +128,7 @@
                 </div>
             </div>
 
-            <!-- Filter Bar -->
+            {{-- form pencarian resi / penerima & filter status --}}
             <div class="card border-0 shadow-sm p-3 mb-3">
                 <form method="GET" action="{{ url('/admin/paket') }}" class="row g-2">
                     <div class="col-md-5">
@@ -144,39 +148,43 @@
                 </form>
             </div>
 
-            <!-- Alert Notifikasi -->
+            {{-- alert notifikasi sukses / error dari controller --}}
             @if(session('success'))
                 <div class="alert alert-success py-2">{{ session('success') }}</div>
+            @endif
+            @if(session('pesan'))
+                <div class="alert alert-success py-2">{{ session('pesan') }}</div>
             @endif
             @if(session('error'))
                 <div class="alert alert-danger py-2">{{ session('error') }}</div>
             @endif
 
-            <!-- Tabel Daftar Paket -->
+            {{-- form upload & impor data awal csv --}}
             <div class="card border-0 shadow-sm">
-                
-    <div class="card border-0 shadow-sm mb-3">
-        <div class="card-body py-3">
-            <form action="{{ route('admin.import.csv') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-center">
-                @csrf
-                <div class="col-auto"><strong class="text-success">Impor Data Awal CSV:</strong></div>
-                <div class="col-md-5"><input type="file" name="file_csv" accept=".csv" class="form-control form-control-sm" required></div>
-                <div class="col-auto"><button type="submit" class="btn btn-sm btn-success">Unggah &amp; Impor CSV</button></div>
-                <div class="col-12"><small class="text-muted">Mendukung <code>kurir.csv</code>, <code>pelanggan.csv</code>, &amp; <code>paket_historis.csv</code> (otomatis melewati &amp; melaporkan baris duplikat/invalid).</small></div>
-            </form>
-            @if(session('csv_skipped') && count(session('csv_skipped')) > 0)
-                <div class="alert alert-warning mt-2 mb-0 py-2 small">
-                    <strong>Laporan Baris Dilewati ({{ count(session('csv_skipped')) }}):</strong>
-                    <ul class="mb-0 mt-1">
-                        @foreach(session('csv_skipped') as $err)
-                            <li>{{ $err }}</li>
-                        @endforeach
-                    </ul>
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body py-3">
+                        <form action="{{ route('admin.import.csv') }}" method="POST" enctype="multipart/form-data" class="row g-2 align-items-center">
+                            @csrf
+                            <div class="col-auto"><strong class="text-success">Impor Data Awal CSV:</strong></div>
+                            <div class="col-md-5"><input type="file" name="file_csv" accept=".csv" class="form-control form-control-sm" required></div>
+                            <div class="col-auto"><button type="submit" class="btn btn-sm btn-success">Unggah &amp; Impor CSV</button></div>
+                            <div class="col-12"><small class="text-muted">Mendukung <code>kurir.csv</code>, <code>pelanggan.csv</code>, &amp; <code>paket_historis.csv</code> (otomatis melewati &amp; melaporkan baris duplikat/invalid).</small></div>
+                        </form>
+                        @if(session('csv_skipped') && count(session('csv_skipped')) > 0)
+                            <div class="alert alert-warning mt-2 mb-0 py-2 small">
+                                <strong>Laporan Baris Dilewati ({{ count(session('csv_skipped')) }}):</strong>
+                                <ul class="mb-0 mt-1">
+                                    @foreach(session('csv_skipped') as $err)
+                                        <li>{{ $err }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @endif
+                    </div>
                 </div>
-            @endif
-        </div>
-    </div>
-    <div class="table-responsive">
+
+                {{-- tabel utama daftar paket & tombol ubah status berjenjang --}}
+                <div class="table-responsive">
                     <table class="table align-middle mb-0">
                         <thead class="table-success">
                             <tr>
@@ -205,6 +213,7 @@
                                         <div class="small text-muted">{{ $paket->kota_tujuan }} (Zona {{ $paket->nomor_zona ?? $paket->zona_id }})</div>
                                     </td>
                                     <td>
+                                        {{-- dropdown pilih kurir cuma aktif kalo status Transit atau Gagal Kirim (< 2x) --}}
                                         @if(in_array($status, ['Transit', 'Gagal Kirim']) && ($paket->gagal_kirim_count ?? 0) < 2)
                                             <select name="kurir_id" form="{{ $formId }}" class="form-select form-select-sm border-success fw-semibold" required>
                                                 <option value="">-- Pilih Kurir --</option>
@@ -241,6 +250,7 @@
                                         </span>
                                     </td>
                                     <td>
+                                        {{-- tombol aksi sesuai tahap status biar ga bisa loncat --}}
                                         @if($status === 'Diterima')
                                             <form id="{{ $formId }}" action="{{ url('/admin/paket/status') }}" method="POST">
                                                 @csrf
@@ -259,14 +269,14 @@
                                             <form id="{{ $formId }}" action="{{ url('/admin/paket/status') }}" method="POST">
                                                 @csrf
                                                 <input type="hidden" name="paket_id" value="{{ $paket->id }}">
-                                                <input type="hidden" name="aksi" value="kirim_ulang">
+                                                <input type="hidden" name="aksi" value="tugaskan_kurir">
                                                 <button type="submit" class="btn btn-sm btn-emerald w-100 py-2">Kirim Ulang</button>
                                             </form>
                                         @elseif($status === 'Gagal Kirim' && ($paket->gagal_kirim_count ?? 0) >= 2)
                                             <form id="{{ $formId }}" action="{{ url('/admin/paket/status') }}" method="POST">
                                                 @csrf
                                                 <input type="hidden" name="paket_id" value="{{ $paket->id }}">
-                                                <input type="hidden" name="aksi" value="retur">
+                                                <input type="hidden" name="aksi" value="ke_retur">
                                                 <button type="submit" class="btn btn-sm btn-danger w-100 py-2">Proses Retur</button>
                                             </form>
                                         @elseif($status === 'Dikirim')
