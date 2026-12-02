@@ -89,3 +89,34 @@ priangan-kilat/
 * **Read:** Lacak resi publik dengan masking nomor HP (`/`), daftar paket & filter status (`/admin/paket`), rekap setoran COD (`/admin/cod-kurir`), dashboard laporan Manajer (`/manajer`).
 * **Update:** Transisi status paket (`Diterima` → `Transit` → `Dikirim` → `Terkirim`/`Gagal Kirim`/`Retur`), konfirmasi setoran COD, ubah tarif zona (`/manajer/tarif`), reset sandi & status aktif kurir.
 * **Delete:** Hapus paket yang berstatus `Retur` atau `Diterima` (`/admin/paket/{id}` → tombol **Hapus Retur**).
+
+## 8. Lembar Self-Check
+
+### A. Daftar Penerimaan (14 Butir Wajib)
+
+| No | Butir Penerimaan | Klaim (Ya/Tidak) | Langkah Uji Singkat |
+| :---: | :--- | :---: | :--- |
+| 1 | Input paket (pengirim, penerima, kota tujuan, berat, layanan), nomor resi otomatis, unik, reset harian; nomor telepon divalidasi | Ya | Login Admin -> Input Paket -> Tes isi nomor HP tidak valid (ditolak), perbaiki nomor -> Simpan -> Nomor resi otomatis format `PKE-YYMMDD-0001` unik dan reset harian. |
+| 2 | Ongkir otomatis dari zona dan berat (dibulatkan ke atas, minimum 1 kg), Express +50%; ongkir paket lama tidak berubah bila tarif per kg zona diubah *(butir inti)* | Ya | Input paket berat desimal layanan Express (dibulatkan ke atas +50%). Login Manajer -> Ubah tarif per kg zona -> Cek struk & laporan transaksi lama, ongkos kirim tetap menggunakan tarif historis saat transaksi dibuat. |
+| 3 | Status berjenjang, loncat ditolak, Terkirim dan Retur final *(butir inti)* | Ya | Coba ubah status paket `Diterima` langsung ke `Dikirim` tanpa lewat `Transit` (ditolak). Selesaikan status ke `Terkirim` atau `Retur`, pastikan status terkunci permanen. |
+| 4 | Riwayat setiap perubahan status (waktu, pelaku: Admin atau Kurir, catatan) | Ya | Buka detail paket / halaman cek resi -> Pastikan seluruh riwayat mencatat timestamp, peran/nama pelaku (Admin/Kurir), dan catatan perubahan. |
+| 5 | Gagal kirim maksimal 2 kali; setelah gagal kedua, kirim ulang ditolak dan status berikutnya hanya Retur (diubah Admin) | Ya | Kurir input `Gagal Kirim` sebanyak 2 kali -> Admin coba tugaskan ulang (ditolak) -> Admin ubah status menjadi `Retur` (berhasil). |
+| 6 | Penugasan ke kurir (status menjadi Dikirim), batas 20 paket berstatus Dikirim per kurir pada saat yang sama; kurir nonaktif tidak bisa ditugaskan | Ya | Tugaskan paket ke kurir demo dengan 20 paket aktif `Dikirim` (ditolak). Nonaktifkan kurir tanpa tanggungan paket -> Coba tugaskan paket (ditolak). |
+| 7 | Cek resi publik tanpa login, telepon disamarkan di server | Ya | Akses halaman Cek Resi tanpa login -> Cari resi -> Nomor telepon penerima tampil tersamarkan dari server (`0812****789`) tanpa membocorkan nomor asli di respons jaringan. |
+| 8 | Biaya COD 2% (minimum Rp2.000) dibayar pengirim; setoran COD dicatat Admin per paket (hanya paket COD Terkirim, tidak dua kali); rekap COD per kurir belum/sudah disetor (di laporan Manajer) | Ya | Input paket COD (biaya 2%, min. Rp2.000). Setelah status `Terkirim`, Admin catat setoran COD (percobaan ganda ditolak) -> Cek rekap setoran COD per kurir pada laporan Manajer. |
+| 9 | Laporan pengiriman dan pendapatan per zona per periode (menurut tanggal masuk); hak akses: tarif hanya bisa diubah Manajer, laporan hanya Manajer (peran lain ditolak, juga bila halaman dibuka lewat alamat langsung), data pelanggan dan kurir hanya diubah Admin | Ya | Login Admin -> Akses URL laporan & tarif Manajer langsung (ditolak). Login Manajer -> Cek laporan periode per zona & ubah tarif; cek menu pelanggan/kurir hanya mode baca. |
+| 10 | Data awal CSV diimpor: resi ganda menjadi satu, paket tanpa berat bertanda "perlu verifikasi", telepon dirapikan | Ya | Jalankan perintah impor CSV awal -> Verifikasi data paket historis: resi duplikat tergabung, berat kosong bertanda `perlu verifikasi`, format telepon diseragamkan. |
+| 11 | Integrasi Pusat Wilayah (dengan API key), fallback zona manual bila layanan mati atau kota tidak dikenal | Ya | Input paket tujuan kota valid (zona terisi otomatis dari API). Ubah URL/API key di `.env` jadi salah -> Input paket lagi -> Sistem beralih ke pilihan zona manual dan menandai paket `zona manual`. |
+| 12 | Akun kurir lengkap (APK): dibuat Admin, login dengan kode kurir (KUR-01 dst.), password minimal 8 karakter, wajib ganti password saat login pertama, ganti password, lupa password direset Admin (wajib ganti saat login berikutnya), logout | Ya | Admin buat/reset akun kurir -> Kurir login di APK memakai kode kurir (`KUR-01` dst.) -> Sistem mewajibkan ganti password (min. 8 karakter) saat login pertama/setelah reset -> Uji ganti password & logout. |
+| 13 | Kurir (APK) melihat paket berstatus Dikirim yang ditugaskan kepadanya dan mengubahnya menjadi Terkirim atau Gagal Kirim dengan catatan; paket kurir lain tidak bisa dibuka atau diubah | Ya | Login APK kurir -> Verifikasi daftar paket hanya menampilkan tugas kurir terkait -> Input `Gagal Kirim` tanpa catatan (ditolak), isi catatan (berhasil). Akses ID paket kurir lain ditolak server. |
+| 14 | Kurir (APK) melihat paket COD berstatus Terkirim yang diantarnya dan total nilai COD yang belum disetor | Ya | Buka menu/tab COD di APK Kurir -> Verifikasi daftar paket COD berstatus `Terkirim` dan total tagihan COD yang belum disetor sesuai data transaksi kurir. |
+
+### B. Fitur Opsional (Nilai Tambah)
+
+| No | Fitur Opsional | Dikerjakan (Ya/Tidak) |
+| :---: | :--- | :---: |
+| 01 | Berat volumetrik ($panjang \times lebar \times tinggi \text{ (cm)} \div 6000$), dipakai bila lebih besar dari berat aktual | Ya |
+| 02 | Asuransi opsional sebesar 0,5% dari nilai barang | Ya |
+| 03 | Laporan performa kurir: persentase paket terkirim dan gagal | Ya |
+| 04 | Penanda paket tertahan lebih dari 3 hari di status Transit | Tidak |
+| 05 | Reset password lewat email (server email tiruan lokal) | Tidak |
